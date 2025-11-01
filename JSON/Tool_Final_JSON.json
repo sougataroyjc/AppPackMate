@@ -1,0 +1,30 @@
+[
+	{
+		"SoftwareNumber": "10001",
+		"SoftwareName": "Google Earth Pro",
+		"PrimaryVersion": "7.3.6.9796",
+		"WingetID": "Google.EarthPro",
+		"AppOwner": "owner1@company.com"
+	},
+	{
+		"SoftwareNumber": "10002",
+		"SoftwareName": "DB Browser For SQL Lite",
+		"PrimaryVersion": "3.1.1",
+		"WingetID": "DBBrowserForSQLite.DBBrowserForSQLite",
+		"AppOwner": "owner2@company.com"
+	},
+	{
+		"SoftwareNumber": "10003",
+		"SoftwareName": "Draw io",
+		"PrimaryVersion": "23.1.1.1",
+		"WingetID": "JGraph.Draw",
+		"AppOwner": "owner3@company.com"
+	},
+	{
+		"SoftwareNumber": "10004",
+		"SoftwareName": "Visio Viewer",
+		"PrimaryVersion": "16.0.4339.1001",
+		"WingetID": "Microsoft.VisioViewer",
+		"AppOwner": "owner4@company.com"
+	}
+]
