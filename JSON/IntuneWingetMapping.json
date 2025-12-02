@@ -1,0 +1,38 @@
+﻿[
+    {
+        "ApplicationName":  "Mozilla Firefox",
+        "WingetID":  "Mozilla.Firefox",
+        "LatestVersion":  "144.0.2",
+        "LastChecked":  "2025-11-07 02:43:49"
+    },
+    {
+        "ApplicationName":  "Python",
+        "WingetID":  "Python.Python.3.0",
+        "LatestVersion":  "3.0.1",
+        "LastChecked":  "2025-11-07 02:50:39"
+    },
+    {
+        "ApplicationName":  "Visual Studio 2022",
+        "WingetID":  "Microsoft.VisualStudio.2022.RemoteTools",
+        "LatestVersion":  "17.14.8",
+        "LastChecked":  "2025-11-07 02:51:10"
+    },
+    {
+        "ApplicationName":  "Notepad++",
+        "WingetID":  "8.8.7",
+        "LatestVersion":  "Unknown",
+        "LastChecked":  "2025-11-07 02:54:32"
+    },
+    {
+        "ApplicationName":  "7-Zip",
+        "WingetID":  "7zip.7zip",
+        "LatestVersion":  "25.01",
+        "LastChecked":  "2025-11-07 02:55:01"
+    },
+    {
+        "ApplicationName":  "Zoom",
+        "WingetID":  "Zoom.Zoom",
+        "LatestVersion":  "6.6.19875",
+        "LastChecked":  "2025-11-07 03:03:31"
+    }
+]

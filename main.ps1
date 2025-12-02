@@ -1,245 +1,1 @@
-# Main.ps1 - Entry point for Winget Reporting Tool (Redesigned)
-# Resolve base paths
-$ScriptBasePath = Split-Path -Path $MyInvocation.MyCommand.Definition -Parent
-$LogDir = Join-Path $ScriptBasePath "Logs"
-$DownloadBaseDir = Join-Path $ScriptBasePath "Downloads"
-
-# Create necessary folders if not existing
-foreach ($folder in @($LogDir, $DownloadBaseDir)) {
-    if (-not (Test-Path $folder)) {
-        New-Item -Path $folder -ItemType Directory | Out-Null
-    }
-}
-
-# Import modules with Global scope
-Import-Module ".\Modules\UITools\LoadUI.psm1" -Force -Global
-Import-Module ".\Modules\WingetTools\WingetFunctions.psm1" -Force -Global
-Import-Module ".\Modules\ReportingTools\ReportingFunctions.psm1" -Force -Global
-Import-Module ".\Modules\AnalyzeAppTools\AnalyzeAppTools.psm1" -Force -Global
-
-# Import SendEmail module
-$sendEmailPath = Join-Path $ScriptBasePath "Modules\SendEmail\SendEmail.psm1"
-if (Test-Path $sendEmailPath) {
-    Import-Module $sendEmailPath -Force -Global
-    Write-Host "SendEmail module loaded successfully from: $sendEmailPath"
-} else {
-    Write-Host "WARNING: SendEmail module not found at: $sendEmailPath"
-}
-
-# Initialize global attention apps collection
-$GlobalAttentionApps = New-Object System.Collections.ObjectModel.ObservableCollection[Object]
-$script:CancelRequested = $false
-
-# Show main window and get UI controls
-$window = Show-MainWindow
-$generateReportBtn = $window.FindName('GenerateReportBtn')
-$cancelBtn = $window.FindName('CancelBtn')
-$reportOutputBox = $window.FindName('ReportOutputBox')
-$attentionListBox = $window.FindName('AttentionListBox')
-$attentionCountText = $window.FindName('AttentionCountText')
-$statusText = $window.FindName('StatusText')
-$searchBox = $window.FindName('SearchBox')
-
-# Set ItemsSource for the attention list
-$attentionListBox.ItemsSource = $GlobalAttentionApps
-
-# Prepare path variables
-$jsonPath = Join-Path $ScriptBasePath "JSON\Tool_Final_JSON.json"
-$logFile = Join-Path $LogDir ("Winget_Log_{0}.txt" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
-
-# Helper function to update status
-function Update-Status {
-    param([string]$Text, [string]$Color = "#27AE60")
-    $statusText.Dispatcher.Invoke([action]{
-        $statusText.Text = $Text
-        $statusText.Foreground = $Color
-    })
-}
-
-# Helper function to update attention count
-function Update-AttentionCount {
-    $count = $GlobalAttentionApps.Count
-    $attentionCountText.Dispatcher.Invoke([action]{
-        $attentionCountText.Text = if ($count -eq 0) { "No updates found" } 
-                                   elseif ($count -eq 1) { "1 application needs attention" }
-                                   else { "$count applications need attention" }
-    })
-}
-
-# Search functionality - define placeholder text as variable
-$searchPlaceholder = "Search applications..."
-
-$searchBox.Add_GotFocus({
-    if ($searchBox.Text -eq $searchPlaceholder) {
-        $searchBox.Text = ""
-        $searchBox.Foreground = "#2C3E50"
-    }
-})
-
-$searchBox.Add_LostFocus({
-    if ($searchBox.Text -eq "") {
-        $searchBox.Text = $searchPlaceholder
-        $searchBox.Foreground = "#95A5A6"
-    }
-})
-
-$searchBox.Add_TextChanged({
-    if ($searchBox.Text -ne $searchPlaceholder -and $searchBox.Text -ne "") {
-        $filter = $searchBox.Text.ToLower()
-        $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($GlobalAttentionApps)
-        $view.Filter = {
-            param($item)
-            $item.Name.ToLower().Contains($filter)
-        }
-    } else {
-        $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($GlobalAttentionApps)
-        $view.Filter = $null
-    }
-})
-
-# Button click: Generate Report (Simple synchronous version with DoEvents)
-$generateReportBtn.Add_Click({
-    $script:CancelRequested = $false
-    $cancelBtn.Visibility = "Visible"
-    $generateReportBtn.IsEnabled = $false
-    $reportOutputBox.Clear()
-    $GlobalAttentionApps.Clear()
-    Update-Status "Scanning applications..." "#E67E22"
-    Update-AttentionCount
-    
-    # Add initial test message
-    Append-Output -Text "Initializing scan..." -OutputBox $reportOutputBox -LogFile $logFile
-    
-    try {
-        Get-VersionReport -JsonPath $jsonPath `
-                          -OutputBox $reportOutputBox `
-                          -AttentionApps ([ref]$GlobalAttentionApps) `
-                          -CancelFlag ([ref]$script:CancelRequested) `
-                          -ProgressBar $null `
-                          -LogFile $logFile `
-                          -OnComplete {
-                              Update-AttentionCount
-                              Update-Status "Scan completed" "#27AE60"
-                          }
-    } catch {
-        Append-Output -Text "Error during scan: $_" -OutputBox $reportOutputBox -LogFile $logFile
-        Update-Status "Scan failed" "#E74C3C"
-    }
-    
-    $cancelBtn.Visibility = "Collapsed"
-    $generateReportBtn.IsEnabled = $true
-})
-
-# Button click: Cancel operation
-$cancelBtn.Add_Click({
-    $script:CancelRequested = $true
-    Append-Output -Text "Cancel requested..." -OutputBox $reportOutputBox -LogFile $logFile
-    Update-Status "Scan cancelled" "#E74C3C"
-})
-
-# Handle Release Notes, Download, and Send Email buttons dynamically
-$window.Add_Loaded({
-    # Use event delegation for dynamically created buttons
-    $attentionListBox.AddHandler(
-        [System.Windows.Controls.Button]::ClickEvent,
-        [System.Windows.RoutedEventHandler]{
-            param($sender, $e)
-            
-            # Get the button that was clicked
-            $button = $e.OriginalSource -as [System.Windows.Controls.Button]
-            
-            # Debug: Log what was clicked
-            Write-Host "Button clicked: $($button.Content)"
-            Append-Output -Text "Button clicked: $($button.Content)" -OutputBox $reportOutputBox -LogFile $logFile
-            
-            if ($button -ne $null -and $button.Tag -ne $null) {
-                $app = $button.Tag
-                
-                Write-Host "Button clicked for app:"
-                Write-Host "  Name: $($app.Name)"
-                Write-Host "  WingetID: $($app.WingetID)"
-                Write-Host "  PrimaryVersion: $($app.PrimaryVersion)"
-                Write-Host "  LatestVersion: $($app.LatestVersion)"
-                Write-Host "  AppOwner: '$($app.AppOwner)'"
-                Write-Host "  AppOwner IsNull: $($app.AppOwner -eq $null)"
-                Write-Host "  AppOwner IsEmpty: $([string]::IsNullOrWhiteSpace($app.AppOwner))"
-                
-                if ($button.Content -like "*Release Notes*") {
-                    # Show Release Notes
-                    Update-Status "Loading release notes for $($app.Name)..." "#9B59B6"
-                    try {
-                        $rawOutput = winget show --id $app.WingetID --exact 2>&1 | Out-String
-                        $output = Clean-ReleaseNoteOutput $rawOutput
-                        Show-TextWindow -title "Release Notes: $($app.Name)" -text $output
-                        Append-Output -Text "Displayed release notes for $($app.Name)" -OutputBox $reportOutputBox -LogFile $logFile
-                        Update-Status "Ready" "#27AE60"
-                    } catch {
-                        Append-Output -Text "Failed to retrieve release notes for $($app.Name): $_" -OutputBox $reportOutputBox -LogFile $logFile
-                        Update-Status "Error loading release notes" "#E74C3C"
-                    }
-                }
-                elseif ($button.Content -like "*Download*") {
-                    # Download Content
-                    Update-Status "Downloading $($app.Name)..." "#16A085"
-                    try {
-                        Download-AppMedia -App $app -DownloadBaseDir $DownloadBaseDir -OutputBox $reportOutputBox -LogFile $logFile
-                        Update-Status "Download completed" "#27AE60"
-                    } catch {
-                        Append-Output -Text "Download failed for $($app.Name): $_" -OutputBox $reportOutputBox -LogFile $logFile
-                        Update-Status "Download failed" "#E74C3C"
-                    }
-                }
-                elseif ($button.Content -like "*Send Email*" -or $button.Content -eq "Send Email") {
-                    # Send Email to App Owner
-                    Write-Host "Send Email button detected for $($app.Name)"
-                    Update-Status "Opening email for $($app.Name)..." "#E67E22"
-                    
-                    try {
-                        # Check if AppOwner exists
-                        if ([string]::IsNullOrWhiteSpace($app.AppOwner)) {
-                            $errorMsg = "Warning: No app owner defined for $($app.Name)"
-                            Write-Host $errorMsg
-                            Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile
-                            Update-Status "No app owner defined" "#E74C3C"
-                            [System.Windows.MessageBox]::Show("No app owner email address is defined for $($app.Name) in the JSON configuration.", "Missing App Owner", "OK", "Warning")
-                        } else {
-                            Write-Host "Calling Send-AppUpdateEmail with Owner: $($app.AppOwner)"
-                            
-                            $result = Send-AppUpdateEmail -AppOwner $app.AppOwner `
-                                                          -ApplicationName $app.Name `
-                                                          -OlderVersion $app.PrimaryVersion `
-                                                          -LatestVersion $app.LatestVersion
-                            
-                            if ($result) {
-                                $successMsg = "Email draft opened for $($app.Name) - Recipient: $($app.AppOwner)"
-                                Write-Host $successMsg
-                                Append-Output -Text $successMsg -OutputBox $reportOutputBox -LogFile $logFile
-                                Update-Status "Email draft opened" "#27AE60"
-                            } else {
-                                $failMsg = "Failed to open email for $($app.Name)"
-                                Write-Host $failMsg
-                                Append-Output -Text $failMsg -OutputBox $reportOutputBox -LogFile $logFile
-                                Update-Status "Email failed" "#E74C3C"
-                            }
-                        }
-                    } catch {
-                        $errorMsg = "Error opening email for $($app.Name): $_"
-                        Write-Host $errorMsg
-                        Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile
-                        Update-Status "Email error" "#E74C3C"
-                        [System.Windows.MessageBox]::Show("Failed to open email: $_`n`nCheck the logs for details.", "Email Error", "OK", "Error")
-                    }
-                }
-                else {
-                    Write-Host "Unknown button: $($button.Content)"
-                }
-            }
-        }
-    )
-})
-
-# Initialize status
-Update-Status "Ready" "#27AE60"
-
-# Display the main window UI, blocking call
-$window.ShowDialog() | Out-Null
+# Main.ps1 - Entry point for Winget Reporting Tool (Redesigned)# Resolve base paths$ScriptBasePath = Split-Path -Path $MyInvocation.MyCommand.Definition -Parent$LogDir = Join-Path $ScriptBasePath "Logs"$DownloadBaseDir = Join-Path $ScriptBasePath "Downloads"$PackagesDir = Join-Path $ScriptBasePath "Packages"$PSADTTemplateDir = Join-Path $ScriptBasePath "PSADT"# Create necessary folders if not existingforeach ($folder in @($LogDir, $DownloadBaseDir, $PackagesDir)) {    if (-not (Test-Path $folder)) {        New-Item -Path $folder -ItemType Directory | Out-Null    }}# Import modules with Global scopeImport-Module ".\Modules\UITools\LoadUI.psm1" -Force -GlobalImport-Module ".\Modules\WingetTools\WingetFunctions.psm1" -Force -GlobalImport-Module ".\Modules\ReportingTools\ReportingFunctions.psm1" -Force -GlobalImport-Module ".\Modules\AnalyzeAppTools\AnalyzeAppTools.psm1" -Force -Global# Import SendEmail module$sendEmailPath = Join-Path $ScriptBasePath "Modules\SendEmail\SendEmail.psm1"if (Test-Path $sendEmailPath) {    Import-Module $sendEmailPath -Force -Global    Write-Host "SendEmail module loaded successfully from: $sendEmailPath"} else {    Write-Host "WARNING: SendEmail module not found at: $sendEmailPath"}# Import PackageCreator module$packageCreatorPath = Join-Path $ScriptBasePath "Modules\PackageCreator\PackageCreator.psm1"if (Test-Path $packageCreatorPath) {    Import-Module $packageCreatorPath -Force -Global    Write-Host "PackageCreator module loaded successfully from: $packageCreatorPath"} else {    Write-Host "WARNING: PackageCreator module not found at: $packageCreatorPath"}# Import Intune Rationalization modules$intuneRationalizationPath = Join-Path $ScriptBasePath "Modules\IntuneRationalization\IntuneRationalization.psm1"if (Test-Path $intuneRationalizationPath) {    Import-Module $intuneRationalizationPath -Force -Global    Write-Host "IntuneRationalization module loaded successfully"} else {    Write-Host "WARNING: IntuneRationalization module not found at: $intuneRationalizationPath"}$showIntuneRationalizationPath = Join-Path $ScriptBasePath "Modules\IntuneRationalization\ShowIntuneRationalization.psm1"if (Test-Path $showIntuneRationalizationPath) {    Import-Module $showIntuneRationalizationPath -Force -Global    Write-Host "ShowIntuneRationalization module loaded successfully"} else {    Write-Host "WARNING: ShowIntuneRationalization module not found at: $showIntuneRationalizationPath"}# Initialize global attention apps collection$GlobalAttentionApps = New-Object System.Collections.ObjectModel.ObservableCollection[Object]$script:CancelRequested = $false# Show main window and get UI controls$window = Show-MainWindow$generateReportBtn = $window.FindName('GenerateReportBtn')$rationalizeIntuneBtn = $window.FindName('RationalizeIntuneBtn')$cancelBtn = $window.FindName('CancelBtn')$reportOutputBox = $window.FindName('ReportOutputBox')$attentionListBox = $window.FindName('AttentionListBox')$attentionCountText = $window.FindName('AttentionCountText')$statusText = $window.FindName('StatusText')$searchBox = $window.FindName('SearchBox')# Set ItemsSource for the attention list$attentionListBox.ItemsSource = $GlobalAttentionApps# Prepare path variables$jsonPath = Join-Path $ScriptBasePath "JSON\Tool_Final_JSON.json"$logFile = Join-Path $LogDir ("Winget_Log_{0}.txt" -f (Get-Date -Format "yyyyMMdd_HHmmss"))# Helper function to update statusfunction Update-Status {    param([string]$Text, [string]$Color = "#27AE60")    $statusText.Dispatcher.Invoke([action]{        $statusText.Text = $Text        $statusText.Foreground = $Color    })}# Helper function to update attention countfunction Update-AttentionCount {    $count = $GlobalAttentionApps.Count    $attentionCountText.Dispatcher.Invoke([action]{        $attentionCountText.Text = if ($count -eq 0) { "No updates found" }                                    elseif ($count -eq 1) { "1 application needs attention" }                                   else { "$count applications need attention" }    })}# Search functionality - define placeholder text as variable$searchPlaceholder = "Search applications..."$searchBox.Add_GotFocus({    if ($searchBox.Text -eq $searchPlaceholder) {        $searchBox.Text = ""        $searchBox.Foreground = "#2C3E50"    }})$searchBox.Add_LostFocus({    if ($searchBox.Text -eq "") {        $searchBox.Text = $searchPlaceholder        $searchBox.Foreground = "#95A5A6"    }})$searchBox.Add_TextChanged({    if ($searchBox.Text -ne $searchPlaceholder -and $searchBox.Text -ne "") {        $filter = $searchBox.Text.ToLower()        $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($GlobalAttentionApps)        $view.Filter = {            param($item)            $item.Name.ToLower().Contains($filter)        }    } else {        $view = [System.Windows.Data.CollectionViewSource]::GetDefaultView($GlobalAttentionApps)        $view.Filter = $null    }})# Button click: Generate Report (Simple synchronous version with DoEvents)$generateReportBtn.Add_Click({    $script:CancelRequested = $false    $cancelBtn.Visibility = "Visible"    $generateReportBtn.IsEnabled = $false    $reportOutputBox.Clear()    $GlobalAttentionApps.Clear()    Update-Status "Scanning applications..." "#E67E22"    Update-AttentionCount        # Add initial test message    Append-Output -Text "Initializing scan..." -OutputBox $reportOutputBox -LogFile $logFile        try {        Get-VersionReport -JsonPath $jsonPath `                          -OutputBox $reportOutputBox `                          -AttentionApps ([ref]$GlobalAttentionApps) `                          -CancelFlag ([ref]$script:CancelRequested) `                          -ProgressBar $null `                          -LogFile $logFile `                          -OnComplete {                              Update-AttentionCount                              Update-Status "Scan completed" "#27AE60"                          }    } catch {        Append-Output -Text "Error during scan: $_" -OutputBox $reportOutputBox -LogFile $logFile        Update-Status "Scan failed" "#E74C3C"    }        $cancelBtn.Visibility = "Collapsed"    $generateReportBtn.IsEnabled = $true})# Button click: Cancel operation$cancelBtn.Add_Click({    $script:CancelRequested = $true    Append-Output -Text "Cancel requested..." -OutputBox $reportOutputBox -LogFile $logFile    Update-Status "Scan cancelled" "#E74C3C"})# Button click: Rationalize Intune Data$rationalizeIntuneBtn.Add_Click({    Write-Host "Rationalize Intune Data button clicked"        try {        # Load Windows Forms for file dialog        Add-Type -AssemblyName System.Windows.Forms                # Open file dialog        $openFileDialog = New-Object System.Windows.Forms.OpenFileDialog        $openFileDialog.Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*"        $openFileDialog.Title = "Select Intune Discovered Apps CSV Export"        $openFileDialog.InitialDirectory = [Environment]::GetFolderPath("Desktop")                if ($openFileDialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {            $csvPath = $openFileDialog.FileName                        Write-Host "Selected CSV: $csvPath"            Append-Output -Text "Loading Intune CSV: $csvPath" -OutputBox $reportOutputBox -LogFile $logFile            Update-Status "Processing Intune data..." "#9B59B6"                        $rationalizeIntuneBtn.IsEnabled = $false            $generateReportBtn.IsEnabled = $false                        # Import CSV            Append-Output -Text "Step 1/4: Importing CSV file..." -OutputBox $reportOutputBox -LogFile $logFile            $intuneData = Import-IntuneCSV -CSVPath $csvPath -OutputBox $reportOutputBox -LogFile $logFile                        if (-not $intuneData -or $intuneData.Count -eq 0) {                Append-Output -Text "ERROR: No data imported from CSV" -OutputBox $reportOutputBox -LogFile $logFile                Update-Status "Import failed" "#E74C3C"                $rationalizeIntuneBtn.IsEnabled = $true                $generateReportBtn.IsEnabled = $true                return            }                        # Filter Windows apps            Append-Output -Text "Step 2/4: Filtering Windows applications..." -OutputBox $reportOutputBox -LogFile $logFile            $windowsApps = Get-WindowsApplications -IntuneData $intuneData -OutputBox $reportOutputBox -LogFile $logFile                        if (-not $windowsApps -or $windowsApps.Count -eq 0) {                Append-Output -Text "ERROR: No Windows applications found in CSV" -OutputBox $reportOutputBox -LogFile $logFile                Update-Status "No Windows apps found" "#E74C3C"                $rationalizeIntuneBtn.IsEnabled = $true                $generateReportBtn.IsEnabled = $true                return            }                        # Rationalize            Append-Output -Text "Step 3/4: Rationalizing application versions..." -OutputBox $reportOutputBox -LogFile $logFile            $rationalization = Get-ApplicationRationalization -WindowsApps $windowsApps -OutputBox $reportOutputBox -LogFile $logFile                        # Get summary            Append-Output -Text "Step 4/4: Generating summary statistics..." -OutputBox $reportOutputBox -LogFile $logFile            $summary = Get-VersionDistributionSummary -RationalizationData $rationalization                        Append-Output -Text "Rationalization complete!" -OutputBox $reportOutputBox -LogFile $logFile            Append-Output -Text "Total Applications: $($summary.TotalApplications)" -OutputBox $reportOutputBox -LogFile $logFile            Append-Output -Text "Total Devices: $($summary.TotalDevices)" -OutputBox $reportOutputBox -LogFile $logFile            Append-Output -Text "Apps Needing Attention: $($summary.AppsNeedingAttention)" -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Opening results window..." "#27AE60"                        # Force UI update            [System.Windows.Forms.Application]::DoEvents()                        # Define mapping file path            $mappingFilePath = Join-Path $ScriptBasePath "JSON\IntuneWingetMapping.json"                        # Show results window            Show-IntuneRationalizationWindow -RationalizationData $rationalization `                                              -Summary $summary `                                              -MappingFilePath $mappingFilePath `                                              -OutputBox $reportOutputBox `                                              -LogFile $logFile                        Update-Status "Rationalization complete" "#27AE60"                        $rationalizeIntuneBtn.IsEnabled = $true            $generateReportBtn.IsEnabled = $true        }        else {            Write-Host "File selection cancelled"            Append-Output -Text "File selection cancelled" -OutputBox $reportOutputBox -LogFile $logFile        }    }    catch {        $errorMsg = "Error processing Intune data: $_"        Write-Host $errorMsg        Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile        Update-Status "Error processing Intune data" "#E74C3C"                [System.Windows.MessageBox]::Show("Failed to process Intune CSV:`n`n$_`n`nCheck the Activity Log for details.", "Error", "OK", "Error")                $rationalizeIntuneBtn.IsEnabled = $true        $generateReportBtn.IsEnabled = $true    }})# Handle Release Notes, Download, and Send Email buttons dynamically$window.Add_Loaded({    # Use event delegation for dynamically created buttons    $attentionListBox.AddHandler(        [System.Windows.Controls.Button]::ClickEvent,        [System.Windows.RoutedEventHandler]{            param($sender, $e)                        # Get the button that was clicked            $button = $e.OriginalSource -as [System.Windows.Controls.Button]                        # Debug: Log what was clicked            if ($button -ne $null) {                Write-Host "Button clicked: '$($button.Content)'"                Append-Output -Text "Button clicked: '$($button.Content)'" -OutputBox $reportOutputBox -LogFile $logFile            }                        if ($button -ne $null -and $button.Tag -ne $null) {                $app = $button.Tag                                Write-Host "Button clicked for app:"                Write-Host "  Name: $($app.Name)"                Write-Host "  WingetID: $($app.WingetID)"                Write-Host "  PrimaryVersion: $($app.PrimaryVersion)"                Write-Host "  LatestVersion: $($app.LatestVersion)"                Write-Host "  AppOwner: '$($app.AppOwner)'"                Write-Host "  AppOwner IsNull: $($app.AppOwner -eq $null)"                Write-Host "  AppOwner IsEmpty: $([string]::IsNullOrWhiteSpace($app.AppOwner))"                                # Check all button types                if ($button.Content -like "*Release Notes*" -or $button.Content -eq "Release Notes") {                    # Show Release Notes                    Update-Status "Loading release notes for $($app.Name)..." "#9B59B6"                    try {                        $rawOutput = winget show --id $app.WingetID --exact 2>&1 | Out-String                        $output = Clean-ReleaseNoteOutput $rawOutput                        Show-TextWindow -title "Release Notes: $($app.Name)" -text $output                        Append-Output -Text "Displayed release notes for $($app.Name)" -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Ready" "#27AE60"                    } catch {                        Append-Output -Text "Failed to retrieve release notes for $($app.Name): $_" -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Error loading release notes" "#E74C3C"                    }                }                                # Handle Download button                if ($button.Content -like "*Download*" -or $button.Content -eq "Download") {                    # Download Content                    Update-Status "Downloading $($app.Name)..." "#16A085"                    try {                        Download-AppMedia -App $app -DownloadBaseDir $DownloadBaseDir -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Download completed" "#27AE60"                    } catch {                        Append-Output -Text "Download failed for $($app.Name): $_" -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Download failed" "#E74C3C"                    }                }                                # Handle Send Email button                if ($button.Content -like "*Send Email*" -or $button.Content -eq "Send Email") {                    # Send Email to App Owner                    Write-Host "Send Email button detected for $($app.Name)"                    Update-Status "Opening email for $($app.Name)..." "#E67E22"                                        try {                        # Check if AppOwner exists                        if ([string]::IsNullOrWhiteSpace($app.AppOwner)) {                            $errorMsg = "Warning: No app owner defined for $($app.Name)"                            Write-Host $errorMsg                            Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile                            Update-Status "No app owner defined" "#E74C3C"                            [System.Windows.MessageBox]::Show("No app owner email address is defined for $($app.Name) in the JSON configuration.", "Missing App Owner", "OK", "Warning")                        } else {                            Write-Host "Calling Send-AppUpdateEmail with Owner: $($app.AppOwner)"                                                        $result = Send-AppUpdateEmail -AppOwner $app.AppOwner `                                                          -ApplicationName $app.Name `                                                          -OlderVersion $app.PrimaryVersion `                                                          -LatestVersion $app.LatestVersion                                                        if ($result) {                                $successMsg = "Email draft opened for $($app.Name) - Recipient: $($app.AppOwner)"                                Write-Host $successMsg                                Append-Output -Text $successMsg -OutputBox $reportOutputBox -LogFile $logFile                                Update-Status "Email draft opened" "#27AE60"                            } else {                                $failMsg = "Failed to open email for $($app.Name)"                                Write-Host $failMsg                                Append-Output -Text $failMsg -OutputBox $reportOutputBox -LogFile $logFile                                Update-Status "Email failed" "#E74C3C"                            }                        }                    } catch {                        $errorMsg = "Error opening email for $($app.Name): $_"                        Write-Host $errorMsg                        Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Email error" "#E74C3C"                        [System.Windows.MessageBox]::Show("Failed to open email: $_`n`nCheck the logs for details.", "Email Error", "OK", "Error")                    }                }                else {                    Write-Host "Unknown button: $($button.Content)"                }                                # Handle Create Package button                if ($button.Content -like "*Create Package*" -or $button.Content -eq "Create Package") {                    Write-Host "=== CREATE PACKAGE BUTTON CLICKED ==="                    Write-Host "Create Package button detected for $($app.Name)"                    Append-Output -Text "=== CREATE PACKAGE INITIATED ===" -OutputBox $reportOutputBox -LogFile $logFile                    Update-Status "Creating package for $($app.Name)..." "#27AE60"                                        try {                        # Check if PSADT template exists                        if (-not (Test-Path $PSADTTemplateDir)) {                            $errorMsg = "PSADT template directory not found at: $PSADTTemplateDir. Please create the PSADT folder with the template."                            Write-Host $errorMsg                            Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile                            Update-Status "PSADT template missing" "#E74C3C"                            [System.Windows.MessageBox]::Show("PSADT template not found at:`n$PSADTTemplateDir`n`nPlease download and extract the PSADT template to this folder.", "PSADT Template Missing", "OK", "Warning")                        } else {                            Write-Host "Starting package creation process..."                                                        $result = New-PSADTPackage -App $app `                                                       -DownloadBaseDir $DownloadBaseDir `                                                       -PackagesDir $PackagesDir `                                                       -PSADTTemplateDir $PSADTTemplateDir `                                                       -OutputBox $reportOutputBox `                                                       -LogFile $logFile                                                        if ($result) {                                $successMsg = "Package created successfully for $($app.Name)"                                Write-Host $successMsg                                Append-Output -Text $successMsg -OutputBox $reportOutputBox -LogFile $logFile                                Update-Status "Package created" "#27AE60"                                [System.Windows.MessageBox]::Show("Package created successfully!`n`nPackage location opened in Explorer.`nReview the Deploy-Application.ps1 file before deployment.", "Success", "OK", "Information")                            } else {                                $failMsg = "Package creation failed for $($app.Name)"                                Write-Host $failMsg                                Append-Output -Text $failMsg -OutputBox $reportOutputBox -LogFile $logFile                                Update-Status "Package creation failed" "#E74C3C"                            }                        }                    } catch {                        $errorMsg = "Error creating package for $($app.Name): $_"                        Write-Host $errorMsg                        Append-Output -Text $errorMsg -OutputBox $reportOutputBox -LogFile $logFile                        Update-Status "Package error" "#E74C3C"                        [System.Windows.MessageBox]::Show("Package creation failed: $_`n`nCheck the logs for details.", "Error", "OK", "Error")                    }                }            }        }    )})# Initialize statusUpdate-Status "Ready" "#27AE60"# Display the main window UI, blocking call$window.ShowDialog() | Out-Null
