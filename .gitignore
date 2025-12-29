@@ -1,0 +1,14 @@
+# Ignore all log files
+*.log
+
+# Ignore the entire Packages folder and its contents
+Packages/
+
+# Ignore the entire Downloads folder and its contents
+Downloads/
+
+# Ignore the entire Logs folder and its contents
+Logs/
+
+.Claude/
+CLAUDE.md
