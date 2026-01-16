@@ -225,7 +225,7 @@ $window.Add_Loaded({
                         Update-Status "Download failed" "#E74C3C"
                     }
                 }
-                elseif ($button.Content -like "*Send Email*" -or $button.Content -eq "Send Email") {
+                elseif ($button.Content -like "*Email*") {
                     # Send Email to App Owner
                     Write-Host "Send Email button detected for $($app.AppName)"
                     Update-Status "Opening email for $($app.AppName)..." "#E67E22"
@@ -266,7 +266,7 @@ $window.Add_Loaded({
                         [System.Windows.MessageBox]::Show("Failed to open email: $_`n`nCheck the logs for details.", "Email Error", "OK", "Error")
                     }
                 }
-                elseif ($button.Content -like "*Raise Request*" -or $button.Content -eq "Raise Request") {
+                elseif ($button.Content -like "*Raise*Request*" -or $button.Content -like "*Packaging Request*") {
                     # Open ITSM/ServiceNow to raise a request
                     Write-Host "Raise Request button detected for $($app.AppName)"
                     Update-Status "Opening ITSM portal for $($app.AppName)..." "#3498DB"

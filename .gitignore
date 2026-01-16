@@ -12,3 +12,6 @@ Logs/
 
 .Claude/
 CLAUDE.md
+
+# Windows null device artifact (created by CMD-style redirects)
+nul

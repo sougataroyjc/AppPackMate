@@ -1,8 +1,9 @@
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-        Title='AppPackMate' Height='800' Width='1400'
-        WindowStartupLocation='CenterScreen' FontFamily='Segoe UI'
-        Background='#F5F5F5'>
+        Title='AppPackMate' Height='800' Width='1400' MinWidth='1000' MinHeight='600'
+        WindowStartupLocation='CenterScreen' WindowState='Maximized' FontFamily='Segoe UI'
+        Background='#F5F5F5'
+        UseLayoutRounding='True' SnapsToDevicePixels='True'>
     <Grid Margin='20'>
         <Grid.RowDefinitions>
             <RowDefinition Height='Auto' />
@@ -24,15 +25,15 @@
                 </StackPanel>
                 
                 <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                    <Button Name='GenerateReportBtn' Content='Scan for Updates' Width='160' Height='40' Margin='0,0,10,0'
-                            Background='#3498DB' Foreground='White' BorderThickness='0' Cursor='Hand' FontSize='14' FontWeight='SemiBold'>
+                    <Button Name='GenerateReportBtn' Content='Scan for Updates' MinWidth='140' Height='36' Margin='0,0,8,0'
+                            Background='#3498DB' Foreground='White' BorderThickness='0' Cursor='Hand' FontSize='13' FontWeight='SemiBold'>
                         <Button.Style>
                             <Style TargetType='Button'>
                                 <Setter Property='Background' Value='#3498DB'/>
                                 <Setter Property='Template'>
                                     <Setter.Value>
                                         <ControlTemplate TargetType='Button'>
-                                            <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='15,10'>
+                                            <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='12,8'>
                                                 <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                             </Border>
                                         </ControlTemplate>
@@ -50,15 +51,15 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Name='ImportExportBtn' Content='Import/Export Apps' Width='160' Height='40' Margin='0,0,10,0'
-                            Background='#27AE60' Foreground='White' BorderThickness='0' Cursor='Hand' FontSize='14' FontWeight='SemiBold'>
+                    <Button Name='ImportExportBtn' Content='Import/Export' MinWidth='120' Height='36' Margin='0,0,8,0'
+                            Background='#27AE60' Foreground='White' BorderThickness='0' Cursor='Hand' FontSize='13' FontWeight='SemiBold'>
                         <Button.Style>
                             <Style TargetType='Button'>
                                 <Setter Property='Background' Value='#27AE60'/>
                                 <Setter Property='Template'>
                                     <Setter.Value>
                                         <ControlTemplate TargetType='Button'>
-                                            <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='15,10'>
+                                            <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='12,8'>
                                                 <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                             </Border>
                                         </ControlTemplate>
@@ -76,15 +77,15 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Name='CancelBtn' Content='Cancel' Width='100' Height='40' Visibility='Collapsed'
-                            Background='#E74C3C' Foreground='White' BorderThickness='0' Cursor='Hand' FontSize='14' FontWeight='SemiBold'>
+                    <Button Name='CancelBtn' Content='Cancel' MinWidth='80' Height='36' Visibility='Collapsed'
+                            Background='#E74C3C' Foreground='White' BorderThickness='0' Cursor='Hand' FontSize='13' FontWeight='SemiBold'>
                         <Button.Style>
                             <Style TargetType='Button'>
                                 <Setter Property='Background' Value='#E74C3C'/>
                                 <Setter Property='Template'>
                                     <Setter.Value>
                                         <ControlTemplate TargetType='Button'>
-                                            <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='15,10'>
+                                            <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='12,8'>
                                                 <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                             </Border>
                                         </ControlTemplate>
@@ -201,9 +202,9 @@
                                                 <TextBlock Text=' [NEW]' FontSize='11' Foreground='#27AE60' Margin='3,0,0,0'/>
                                             </StackPanel>
 
-                                            <StackPanel Grid.Column='3' Orientation='Horizontal' HorizontalAlignment='Center' VerticalAlignment='Center'>
-                                                <Button Content='Release Notes' Width='90' Height='28' Margin='0,0,5,0'
-                                                        Tag='{Binding}' Background='#9B59B6' Foreground='White' 
+                                            <WrapPanel Grid.Column='3' HorizontalAlignment='Center' VerticalAlignment='Center'>
+                                                <Button Content='Release Notes' Height='26' Margin='2' Padding='6,2'
+                                                        Tag='{Binding}' Background='#9B59B6' Foreground='White'
                                                         BorderThickness='0' Cursor='Hand' FontSize='10' FontWeight='SemiBold'>
                                                     <Button.Style>
                                                         <Style TargetType='Button'>
@@ -211,7 +212,7 @@
                                                             <Setter Property='Template'>
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType='Button'>
-                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='6,4'>
+                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='{TemplateBinding Padding}'>
                                                                             <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                                                         </Border>
                                                                     </ControlTemplate>
@@ -225,8 +226,8 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
-                                                <Button Content='Download' Width='80' Height='28' Margin='0,0,5,0'
-                                                        Tag='{Binding}' Background='#16A085' Foreground='White' 
+                                                <Button Content='Download' Height='26' Margin='2' Padding='6,2'
+                                                        Tag='{Binding}' Background='#16A085' Foreground='White'
                                                         BorderThickness='0' Cursor='Hand' FontSize='10' FontWeight='SemiBold'>
                                                     <Button.Style>
                                                         <Style TargetType='Button'>
@@ -234,7 +235,7 @@
                                                             <Setter Property='Template'>
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType='Button'>
-                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='6,4'>
+                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='{TemplateBinding Padding}'>
                                                                             <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                                                         </Border>
                                                                     </ControlTemplate>
@@ -248,7 +249,7 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
-                                                <Button Content='Send Email' Width='90' Height='28' Margin='0,0,5,0'
+                                                <Button Content='Email' Height='26' Margin='2' Padding='6,2'
                                                         Tag='{Binding}' Background='#E67E22' Foreground='White'
                                                         BorderThickness='0' Cursor='Hand' FontSize='10' FontWeight='SemiBold'>
                                                     <Button.Style>
@@ -257,7 +258,7 @@
                                                             <Setter Property='Template'>
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType='Button'>
-                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='6,4'>
+                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='{TemplateBinding Padding}'>
                                                                             <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                                                         </Border>
                                                                     </ControlTemplate>
@@ -271,7 +272,7 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
-                                                <Button Content='Raise Packaging Request' Width='140' Height='28'
+                                                <Button Content='Raise Request' Height='26' Margin='2' Padding='6,2'
                                                         Tag='{Binding}' Background='#3498DB' Foreground='White'
                                                         BorderThickness='0' Cursor='Hand' FontSize='10' FontWeight='SemiBold'>
                                                     <Button.Style>
@@ -280,7 +281,7 @@
                                                             <Setter Property='Template'>
                                                                 <Setter.Value>
                                                                     <ControlTemplate TargetType='Button'>
-                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='6,4'>
+                                                                        <Border Background='{TemplateBinding Background}' CornerRadius='4' Padding='{TemplateBinding Padding}'>
                                                                             <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
                                                                         </Border>
                                                                     </ControlTemplate>
@@ -294,7 +295,7 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
-                                            </StackPanel>
+                                            </WrapPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
