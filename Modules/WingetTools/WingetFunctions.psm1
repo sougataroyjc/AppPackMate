@@ -68,7 +68,7 @@ function Download-AppMedia {
         Append-Output -Text $message -OutputBox $OutputBox -LogFile $LogFile
         
         $quotedID = '"' + $App.winget_id + '"'
-        $arguments = @("download", "--id=$quotedID", "--exact", "--download-directory", $fullDownloadPath)
+        $arguments = @("download", "--id=$quotedID", "--exact", "--accept-source-agreements", "--download-directory", $fullDownloadPath)
         
         $message = "Running: winget $($arguments -join ' ')"
         Write-Host $message

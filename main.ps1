@@ -119,7 +119,7 @@ $searchBox.Add_TextChanged({
     }
 })
 
-# Button click: Generate Report (Simple synchronous version with DoEvents)
+# Button click: Generate Report (Async version with runspaces)
 $generateReportBtn.Add_Click({
     $script:CancelRequested = $false
     $cancelBtn.Visibility = "Visible"
@@ -128,28 +128,32 @@ $generateReportBtn.Add_Click({
     $GlobalAttentionApps.Clear()
     Update-Status "Scanning applications..." "#E67E22"
     Update-AttentionCount
-    
+
     # Add initial test message
     Append-Output -Text "Initializing scan..." -OutputBox $reportOutputBox -LogFile $logFile
-    
+
     try {
-        Get-VersionReport -JsonPath $jsonPath `
+        Get-VersionReportAsync -JsonPath $jsonPath `
                           -OutputBox $reportOutputBox `
-                          -AttentionApps ([ref]$GlobalAttentionApps) `
+                          -AttentionApps $GlobalAttentionApps `
                           -CancelFlag ([ref]$script:CancelRequested) `
                           -ProgressBar $null `
                           -LogFile $logFile `
+                          -OnAppFound {
+                              Update-AttentionCount
+                          } `
                           -OnComplete {
                               Update-AttentionCount
                               Update-Status "Scan completed" "#27AE60"
+                              $cancelBtn.Visibility = "Collapsed"
+                              $generateReportBtn.IsEnabled = $true
                           }
     } catch {
         Append-Output -Text "Error during scan: $_" -OutputBox $reportOutputBox -LogFile $logFile
         Update-Status "Scan failed" "#E74C3C"
+        $cancelBtn.Visibility = "Collapsed"
+        $generateReportBtn.IsEnabled = $true
     }
-    
-    $cancelBtn.Visibility = "Collapsed"
-    $generateReportBtn.IsEnabled = $true
 })
 
 # Button click: Cancel operation
@@ -204,7 +208,7 @@ $window.Add_Loaded({
                     # Show Release Notes
                     Update-Status "Loading release notes for $($app.AppName)..." "#9B59B6"
                     try {
-                        $rawOutput = winget show --id $app.winget_id --exact 2>&1 | Out-String
+                        $rawOutput = winget show --id $app.winget_id --exact --accept-source-agreements 2>&1 | Out-String
                         $output = Clean-ReleaseNoteOutput $rawOutput
                         Show-TextWindow -title "Release Notes: $($app.AppName)" -text $output
                         Append-Output -Text "Displayed release notes for $($app.AppName)" -OutputBox $reportOutputBox -LogFile $logFile
